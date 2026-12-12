@@ -1,0 +1,20 @@
+﻿waktu,pesan
+2026-11-07 03:13,Mahasiswa M001 ditambahkan
+2026-11-07 03:13,Mahasiswa M002 ditambahkan
+2026-11-07 03:13,Mahasiswa M003 ditambahkan
+2026-11-07 03:13,Mahasiswa M004 ditambahkan
+2026-11-07 03:13,Alat A001 (Laptop) ditambahkan
+2026-11-07 03:13,Alat A002 (Raspberry Pi) ditambahkan
+2026-11-07 03:13,Alat A003 (Router) ditambahkan
+2026-11-07 03:13,Alat A004 (Kabel LAN) ditambahkan
+2026-11-07 03:13,Alat A005 (Kamera Digital) ditambahkan
+2026-11-07 03:13,Alat A006 (Tripod) ditambahkan
+2026-11-07 03:13,Alat A007 (Multimeter) ditambahkan
+2026-11-07 03:13,Alat A008 (Multimeter) ditambahkan
+2026-11-07 03:13,Mahasiswa M010 ditambahkan
+2026-11-07 03:13,Transaksi T001 dibuat oleh mahasiswa M001
+2026-11-07 03:13,Alat A001 (Laptop) dipinjam pada transaksi T001
+2026-11-07 03:13,Alat A002 (Raspberry Pi) dipinjam pada transaksi T001
+2026-11-07 03:13,Alat A007 (Multimeter) dipinjam pada transaksi T001
+2026-11-07 03:13,Alat A001 (Laptop) dikembalikan pada T001 dalam kondisi Baik
+2026-11-07 03:13,Alat A002 (Raspberry Pi) dikembalikan pada T001 dalam kondisi Rusak Berat (TERLAMBAT)
