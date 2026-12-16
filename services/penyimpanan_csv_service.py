@@ -18,20 +18,20 @@ Alur kerja:
     muat()   -> baca semua file CSV, periksa isinya, lalu isi service (dipanggil saat program mulai)
     simpan() -> tulis semua data di memori ke file CSV (dipanggil setelah setiap aksi berhasil)
 """
-import csv                                       # modul bawaan Python untuk membaca/menulis file CSV
-import os                                        # untuk urusan folder dan path file
-from datetime import date                        # tipe tanggal (tahun-bulan-hari)
+import csv                   # modul bawaan Python untuk membaca/menulis file CSV
+import os                    # untuk urusan folder dan path file
+from datetime import date    # tipe tanggal (tahun-bulan-hari)
 
 from models.alat import (Alat, Kondisi_Baik, Kondisi_Valid, Status_Dipinjam, Status_Pemeliharaan,
-                         Status_Rusak, Status_Tersedia, Status_Valid)  # class Alat + konstanta kondisi/status yang sah
+                         Status_Rusak, Status_Tersedia, Status_Valid)  #class Alat + konstanta kondisi/status yang sah
 from models.exceptions import LabError, PenyimpananError  # LabError = induk semua error aplikasi; PenyimpananError = gagal baca/tulis data
-from models.mahasiswa import Mahasiswa           # class Mahasiswa
-from models.transaksi import Transaksi, status_dipinjam, status_sebagian, status_selesai, status_valid  # class Transaksi + konstanta status transaksi
+from models.mahasiswa import Mahasiswa  # class Mahasiswa
+from models.transaksi import Transaksi, status_dipinjam, status_sebagian, status_selesai, status_valid #class Transaksi + konstanta status transaksi
 
-KOSONG = "-"  # penanda nilai kosong (mis. tanggal kembali alat yang belum dikembalikan)  # CSV tidak punya "kosong" sejati, jadi dipakai tanda "-"
+KOSONG = "-"  # penanda nilai kosong (mis. tanggal kembali alat yang belum dikembalikan) # CSV tidak punya "kosong" sejati, jadi dipakai tanda "-"
 PEMISAH = ","  # pemisah kolom
 
-NAMA_FILE = {                                    # kamus: nama singkat -> nama file aslinya
+NAMA_FILE = {                 # kamus: nama singkat -> nama file aslinya
     "mahasiswa": "mahasiswa.csv",
     "alat": "alat.csv",
     "kategori": "kategori.csv",
@@ -51,14 +51,14 @@ KOLOM_PERTAMA = {
 }
 
 
-def tanggal_ke_teks(nilai):                      # fungsi pembantu: tanggal -> teks untuk ditulis ke file
+def tanggal_ke_teks(nilai):  # fungsi pembantu: tanggal -> teks untuk ditulis ke file
     """Ubah tanggal menjadi teks 'YYYY-MM-DD'. Bila kosong (None), hasilnya '-'."""
-    if nilai is None:                            # alat belum dikembalikan = tidak ada tanggal
-        return KOSONG                            # tulis "-"
-    return nilai.isoformat()                     # ubah jadi teks seperti "2026-12-13"
+    if nilai is None:            # alat belum dikembalikan = tidak ada tanggal
+        return KOSONG            # tulis "-"
+    return nilai.isoformat()     # ubah jadi teks seperti "2026-12-13"
 
 
-def teks_ke_tanggal(teks):                       # kebalikannya: teks dari file -> tanggal
+def teks_ke_tanggal(teks):       # kebalikannya: teks dari file -> tanggal
     """Ubah teks 'YYYY-MM-DD' menjadi tanggal. Teks '-' menjadi None."""
     if teks == KOSONG:                           # tanda kosong
         return None                              # kembalikan None (tidak ada tanggal)

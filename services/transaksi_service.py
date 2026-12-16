@@ -1,128 +1,94 @@
-from datetime import date
+from datetime import date  # mengimpor class date (tipe tanggal: tahun-bulan-hari)
 
-from models.exceptions import (AturanBisnisError, DataTidakDitemukanError, ValidasiError)
-from models.transaksi import max_hari, Transaksi
+from models.exceptions import (AturanBisnisError, DataTidakDitemukanError, ValidasiError)  # jenis error khusus: aturan dilanggar, data tidak ada, input tidak valid
+from models.transaksi import max_hari, Transaksi  # max_hari = batas lama peminjaman (hari); Transaksi = class data transaksi
 
 
-class TransaksiService:
+class TransaksiService:  # class yang menampung aturan bisnis peminjaman dan pengembalian
     """Mengelola peminjaman & pengembalian. Data: dict {id: Transaksi}.
 
     `_per_mahasiswa` adalah indeks {nim: [id, ...]} agar riwayat mahasiswa
     tidak perlu memindai seluruh transaksi.
-    """
+    """  # docstring: keterangan class; _per_mahasiswa = daftar ID transaksi per NIM, supaya riwayat satu mahasiswa cepat dicari
 
-    MAKS_TRANSAKSI_AKTIF = 2
+    MAKS_TRANSAKSI_AKTIF = 2  # konstanta class: satu mahasiswa maksimal punya 2 transaksi aktif (Aturan 2)
 
-    def __init__(self, mahasiswa_service, alat_service, log):
-        self._mhs = mahasiswa_service
-        self._alat = alat_service
-        self._log = log
-        self._data = {}
-        self._per_mahasiswa = {}
-        self._urut = 0
+    def __init__(self, mahasiswa_service, alat_service, log):  # konstruktor: dijalankan sekali saat objek dibuat di main.py; self = objek itu sendiri
+        self._mhs = mahasiswa_service  # simpan service mahasiswa (untuk mencari mahasiswa); awalan _ = hanya dipakai di dalam class ini
+        self._alat = alat_service  # simpan service alat (untuk mengambil dan mengubah status alat)
+        self._log = log  # simpan service log agar tiap aksi bisa dicatat
+        self._data = {}  # penyimpanan transaksi di memori: kunci = ID transaksi, isi = objek Transaksi
+        self._per_mahasiswa = {}  # indeks: kunci = NIM, isi = daftar ID transaksi milik mahasiswa itu
+        self._urut = 0  # penghitung nomor urut transaksi terakhir; dipakai untuk membuat ID baru (T001, T002, ...)
 
-    def buat(self, nim, daftar_kode, lama_hari=max_hari, tanggal=None):
-        tanggal = tanggal or date.today()
-        mhs = self._mhs.ambil(nim)
-        if not 1 <= lama_hari <= max_hari:
-            raise ValidasiError(f"Lama peminjaman harus 1-{max_hari} hari.")
-        kode_list = list(dict.fromkeys(k.strip().upper() for k in daftar_kode if k.strip()))
-        if not kode_list:
-            raise ValidasiError("Minimal satu alat harus dipilih.")
+    def buat(self, nim, daftar_kode, lama_hari=max_hari, tanggal=None):  # membuat transaksi peminjaman baru; lama_hari bawaan = max_hari; tanggal bawaan = None
+        tanggal = tanggal or date.today()  # bila tanggal tidak diisi (None), pakai tanggal hari ini; "or" memilih nilai pertama yang tidak kosong
+        mhs = self._mhs.ambil(nim)  # ambil mahasiswanya; otomatis error bila NIM tidak ditemukan
+        if not 1 <= lama_hari <= max_hari:  # cek lama peminjaman harus antara 1 dan max_hari
+            raise ValidasiError(f"Lama peminjaman harus 1-{max_hari} hari.")  # raise = melempar error; tolak dengan pesan
+        kode_list = list(dict.fromkeys(k.strip().upper() for k in daftar_kode if k.strip()))  # untuk tiap kode: buang spasi, ubah ke huruf besar, abaikan yang kosong; dict.fromkeys membuang kode dobel sambil menjaga urutan; list() mengubah hasilnya jadi list
+        if not kode_list:  # bila daftarnya kosong
+            raise ValidasiError("Minimal satu alat harus dipilih.")  # tolak: harus ada minimal satu alat
         # Aturan 2
-        if len(mhs.transaksi_aktif) >= self.MAKS_TRANSAKSI_AKTIF:
-            raise AturanBisnisError(
-                f"Mahasiswa {nim} sudah memiliki {self.MAKS_TRANSAKSI_AKTIF} transaksi aktif."
+        if len(mhs.transaksi_aktif) >= self.MAKS_TRANSAKSI_AKTIF:  # len() menghitung transaksi aktif mahasiswa; bila sudah mencapai batas
+            raise AturanBisnisError(  # tolak peminjaman
+                f"Mahasiswa {nim} sudah memiliki {self.MAKS_TRANSAKSI_AKTIF} transaksi aktif."  # isi pesan error
             )
         # Aturan 1 - validasi SEMUA alat dulu sebelum ada perubahan data (atomic)
-        alat_list = [self._alat.ambil(k) for k in kode_list]
-        tidak_tersedia = [f"{a.kode} ({a.nama}, {a.status})" for a in alat_list if not a.tersedia]
-        if tidak_tersedia:
-            raise AturanBisnisError("Transaksi ditolak, alat tidak tersedia: " + ", ".join(tidak_tersedia))
+        alat_list = [self._alat.ambil(k) for k in kode_list]  # ambil objek alat untuk tiap kode; error bila ada kode yang tidak ada
+        tidak_tersedia = [f"{a.kode} ({a.nama}, {a.status})" for a in alat_list if not a.tersedia]  # kumpulkan alat yang tidak tersedia dalam bentuk teks "kode (nama, status)"
+        if tidak_tersedia:  # bila ada minimal satu alat yang tidak tersedia
+            raise AturanBisnisError("Transaksi ditolak, alat tidak tersedia: " + ", ".join(tidak_tersedia))  # tolak semuanya; ", ".join(...) menyambung daftar dipisah koma
 
-        self._urut += 1
-        id_trx = f"T{self._urut:03d}"
-        trx = Transaksi(id_trx, nim, kode_list, tanggal, lama_hari)
-        for a in alat_list:
-            a.pinjam(id_trx)
-        mhs.transaksi_aktif.append(id_trx)
-        self._data[id_trx] = trx
-        self._per_mahasiswa.setdefault(nim, []).append(id_trx)
+        self._urut += 1  # tambah penghitung satu (+= artinya "tambah lalu simpan")
+        id_trx = f"T{self._urut:03d}"  # buat ID: huruf T diikuti nomor 3 digit berawalan nol (:03d), contoh T001
+        trx = Transaksi(id_trx, nim, kode_list, tanggal, lama_hari)  # buat objek Transaksi baru
+        for a in alat_list:  # untuk setiap alat yang dipinjam
+            a.pinjam(id_trx)  # ubah status alat menjadi Dipinjam dan catat ID transaksinya
+        mhs.transaksi_aktif.append(id_trx)  # tambahkan ID transaksi ke daftar transaksi aktif mahasiswa
+        self._data[id_trx] = trx  # simpan transaksi di dict dengan ID sebagai kunci
+        self._per_mahasiswa.setdefault(nim, []).append(id_trx)  # setdefault(nim, []) mengambil daftar milik NIM itu, atau membuat daftar kosong bila belum ada; append menambahkan ID transaksi
 
-        self._log.catat(f"Transaksi {id_trx} dibuat oleh mahasiswa {nim}")
-        for a in alat_list:
-            self._log.catat(f"Alat {a.kode} ({a.nama}) dipinjam pada transaksi {id_trx}")
-        return trx
+        self._log.catat(f"Transaksi {id_trx} dibuat oleh mahasiswa {nim}")  # catat pembuatan transaksi ke log
+        for a in alat_list:  # untuk setiap alat
+            self._log.catat(f"Alat {a.kode} ({a.nama}) dipinjam pada transaksi {id_trx}")  # catat peminjaman tiap alat ke log
+        return trx  # kembalikan transaksi yang baru dibuat
 
-    def kembalikan(self, id_trx, pengembalian, tanggal=None):
-        """pengembalian: dict {kode_alat: kondisi}. Boleh sebagian (Aturan 4)."""
-        tanggal = tanggal or date.today()
-        trx = self.ambil(id_trx)
-        if not trx.aktif:
-            raise AturanBisnisError(f"Transaksi {id_trx} sudah selesai.")
-        if not pengembalian:
-            raise ValidasiError("Pilih minimal satu alat yang dikembalikan.")
-        pengembalian = {k.strip().upper(): v for k, v in pengembalian.items()}
+    def kembalikan(self, id_trx, pengembalian, tanggal=None):  # mencatat pengembalian alat; bisa sebagian
+        """pengembalian: dict {kode_alat: kondisi}. Boleh sebagian (Aturan 4)."""  # docstring: pengembalian berupa dict kode alat -> kondisi saat dikembalikan
+        tanggal = tanggal or date.today()  # bila tanggal tidak diisi, pakai hari ini
+        trx = self.ambil(id_trx)  # ambil transaksinya; error bila tidak ada
+        if not trx.aktif:  # bila transaksi sudah tidak aktif (semua alat sudah kembali)
+            raise AturanBisnisError(f"Transaksi {id_trx} sudah selesai.")  # tolak: sudah selesai
+        if not pengembalian:  # bila tidak ada alat yang dipilih
+            raise ValidasiError("Pilih minimal satu alat yang dikembalikan.")  # tolak: pilih minimal satu alat
+        pengembalian = {k.strip().upper(): v for k, v in pengembalian.items()}  # dict comprehension: rapikan kode alat (buang spasi, huruf besar), nilainya (kondisi) tetap; .items() mengambil pasangan kode dan kondisi
         for kode, kondisi in pengembalian.items():  # validasi semua dulu
-            trx.validasi_pengembalian(kode, kondisi, tanggal)
+            trx.validasi_pengembalian(kode, kondisi, tanggal)  # periksa tiap alat tanpa mengubah data; error bila ada yang tidak sah, sehingga tidak ada perubahan setengah jalan
 
-        hasil = []
-        for kode, kondisi in pengembalian.items():
-            detail = trx.catat_pengembalian(kode, kondisi, tanggal)
-            alat = self._alat.ambil(kode)
-            alat.kembalikan(kondisi)  # Aturan 5
-            self._log.catat(
-                f"Alat {kode} ({alat.nama}) dikembalikan pada {id_trx} dalam kondisi {kondisi}"
-                + (" (TERLAMBAT)" if detail.terlambat else "")
+        hasil = []  # list kosong untuk menampung detail hasil pengembalian
+        for kode, kondisi in pengembalian.items():  # sekarang semua sudah valid, boleh mengubah data satu per satu
+            detail = trx.catat_pengembalian(kode, kondisi, tanggal)  # catat pengembalian di transaksi; hasilnya objek detail (tanggal, kondisi, terlambat)
+            alat = self._alat.ambil(kode)  # ambil objek alatnya
+            alat.kembalikan(kondisi)  # Aturan 5: ubah status alat sesuai kondisi saat dikembalikan
+            self._log.catat(  # catat pengembalian ke log
+                f"Alat {kode} ({alat.nama}) dikembalikan pada {id_trx} dalam kondisi {kondisi}"  # bagian pertama pesan log
+                + (" (TERLAMBAT)" if detail.terlambat else "")  # tambahkan tulisan " (TERLAMBAT)" hanya bila alat dikembalikan terlambat; bila tidak, tambahkan teks kosong
             )
-            hasil.append(detail)
+            hasil.append(detail)  # simpan detailnya ke daftar hasil
 
-        if not trx.aktif:
-            self._mhs.ambil(trx.nim).transaksi_aktif.remove(trx.id)
-            for k in trx.items:
+        if not trx.aktif:  # setelah semua dicatat, bila transaksi tidak aktif lagi (semua alat sudah kembali)
+            self._mhs.ambil(trx.nim).transaksi_aktif.remove(trx.id)  # hapus ID transaksi dari daftar transaksi aktif mahasiswa; remove() membuang satu nilai dari list
+            for k in trx.items:  # untuk setiap kode alat di transaksi itu
                 self._alat.ambil(k).transaksi_aktif.remove(trx.id)  # alat tidak lagi tercatat di transaksi aktif
-            self._log.catat(f"Transaksi {trx.id} selesai")
-        return hasil
+            self._log.catat(f"Transaksi {trx.id} selesai")  # catat bahwa transaksi selesai
+        return hasil  # kembalikan daftar detail pengembalian
 
-    def muat(self, daftar):
+    def muat(self, daftar):  # dipanggil PenyimpananMysql saat program dimulai untuk mengisi semua transaksi
         """Ganti seluruh transaksi dengan data dari file, lalu sambungkan ulang status aktifnya.
 
         Mahasiswa dan alat harus sudah dimuat lebih dulu. Bila data tidak konsisten,
         DataTidakDitemukanError dilempar (dibungkus menjadi PenyimpananError oleh pemanggil).
-        """
-        self._data = {t.id: t for t in daftar}
-        self._per_mahasiswa = {}
-        for t in daftar:
-            self._per_mahasiswa.setdefault(t.nim, []).append(t.id)
-        self._urut = max((int(t.id[1:]) for t in daftar if t.id[1:].isdigit()), default=0)
-        for t in daftar:
-            if t.aktif:
-                self._mhs.ambil(t.nim).transaksi_aktif.append(t.id)
-                for kode in t.items:
-                    self._alat.ambil(kode).transaksi_aktif.append(t.id)
-
-    def ambil(self, id_trx):
-        trx = self._data.get(id_trx.strip().upper())
-        if trx is None:
-            raise DataTidakDitemukanError(f"Transaksi {id_trx} tidak ditemukan.")
-        return trx
-
-    def semua(self):
-        return list(self._data.values())
-
-    def aktif(self):
-        return [t for t in self._data.values() if t.aktif]
-
-    def selesai(self):
-        return [t for t in self._data.values() if not t.aktif]
-
-    def cari_by_mahasiswa(self, keyword):
-        """Cari transaksi berdasarkan NIM atau (sebagian) nama mahasiswa."""
-        hasil = []
-        for mhs in self._mhs.cari(keyword):
-            hasil.extend(self._data[i] for i in self._per_mahasiswa.get(mhs.nim, []))
-        return hasil
-
-    def riwayat(self, nim):
-        self._mhs.ambil(nim)  # pastikan mahasiswa ada
-        return [self._data[i] for i in self._per_mahasiswa.get(nim, [])]
+        """  # docstring: mengganti semua transaksi lalu menyambung ulang status aktif; mahasiswa dan alat harus dimuat lebih dulu
+        self._data = {t.id: t for t in daftar}  # ubah daftar transaksi menjadi dict {id: Transaksi}, menggantikan isi lama
+        self._per_mahasiswa = {}  # kosongkan
